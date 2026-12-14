@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>내 업무 도구함</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e8eef1);--mute:light-dark(#55626a,#9fb0ba);--red:light-dark(#e3120b,#ff5a4d);--slate:light-dark(#2e6f8e,#7fb3cc);--panel:light-dark(#e3ecf0,#182630);--line:light-dark(#c9d6dd,#2a3c47);--card:light-dark(#fff,#0d1418)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:20px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:22px 0 10px}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:13px;padding:4px 10px;margin-bottom:12px}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between}
+h1{font:600 clamp(32px,5vw,48px)/1.05 "Source Serif 4","Noto Serif KR",serif;margin:0}
+header p{margin:8px 0 0;color:var(--mute)}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.btn{min-height:44px;padding:0 16px;border:1px solid var(--ink);background:var(--card);font-weight:600}
+.btn.main{background:var(--red);border-color:var(--red);color:#fff}
+.btn[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+</style>
+<header class="wrap">
+  <span class="tab">업무 도구함</span>
+  <div class="top">
+    <div>
+      <h1 id="title">내 업무 도구함</h1>
+      <p>카드를 누르면 프로그램이 새 창으로 열려요.</p>
+    </div>
+    <div class="tools">
+      <button class="btn" id="edit" type="button" aria-pressed="false">편집하기</button>
+      <button class="btn main" id="add" type="button" hidden>+ 프로그램 추가</button>
+    </div>
+  </div>
+</header>
+
+<style>
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#q{flex:1 1 220px;min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);font-size:16px}
+.cats{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.cats button{flex:none;min-height:40px;padding:0 14px;border:1px solid var(--line);background:var(--card);font-size:15px;border-radius:999px}
+.cats button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.notice{background:light-dark(#fde8e6,#3a1714);border-inline-start:4px solid var(--red);padding:12px 16px;margin:14px 0 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.notice p{margin:0;font-size:15px}
+</style>
+<div class="bar"><div class="wrap">
+  <input id="q" type="search" placeholder="프로그램 이름으로 찾기" aria-label="프로그램 찾기">
+  <div class="cats" id="cats"></div>
+</div></div>
+<div class="wrap" id="noticeWrap"></div>
+
+<style>
+main{padding:18px 0 30px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.card{position:relative;background:var(--panel);display:grid;grid-template-rows:auto 1fr auto;min-height:190px;border-top:3px solid var(--ink)}
+.card a.open{display:grid;grid-template-columns:52px minmax(0,1fr);gap:14px;padding:18px 18px 10px;color:inherit;text-decoration:none}
+.card a.open:hover h3{text-decoration:underline}
+.ico{width:52px;height:52px;display:grid;place-items:center;font:700 22px "Noto Sans KR",sans-serif;color:#fff}
+.card h3{margin:2px 0 4px;font-size:18px;line-height:1.3}
+.card .d{margin:0;color:var(--mute);font-size:14px}
+.foot{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 18px 14px;font-size:13px;color:var(--mute)}
+.badge{font-size:12px;font-weight:600;padding:2px 8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.url{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed{display:none;gap:6px;padding:0 18px 14px;flex-wrap:wrap}
+body.editing .ed{display:flex}
+body.editing .card a.open{pointer-events:none}
+.ed button{min-height:40px;padding:0 12px;border:1px solid var(--line);background:var(--card);font-size:14px}
+.ed .del{color:var(--red)}
+.empty{padding:40px 0;color:var(--mute);text-align:center}
+</style>
+<main class="wrap">
+  <div class="grid" id="grid"></div>
+  <p class="empty" id="empty" hidden>찾는 프로그램이 없어요.</p>
+</main>
+
+<style>
+.save{background:var(--panel);padding:20px 0 26px;border-top:3px solid var(--ink)}
+.save h2{font:600 22px/1.2 "Source Serif 4","Noto Serif KR",serif;margin:0 0 6px}
+.save p{margin:0 0 14px;color:var(--mute);max-width:70ch;font-size:15px}
+.save .tools{margin-top:4px}
+#toast{min-height:22px;margin:12px 0 0;font-size:14px;color:var(--slate);font-weight:500}
+footer{padding:16px 0 30px;font-size:13px;color:var(--mute)}
+</style>
+<section class="save" id="savebox" hidden><div class="wrap">
+  <h2>바꾼 목록을 모든 컴퓨터에 반영하기</h2>
+  <p>편집한 내용은 지금은 이 컴퓨터의 인터넷 창에만 저장돼요. "홈페이지 파일 만들기"를 누르면 바뀐 목록이 들어간 index.html이 내려받아져요. 그 파일을 GitHub 저장소의 index.html 자리에 덮어 올리면 Vercel이 자동으로 반영해요.</p>
+  <div class="tools">
+    <button class="btn main" id="bake" type="button">홈페이지 파일 만들기</button>
+    <button class="btn" id="exp" type="button">목록 백업 받기</button>
+    <button class="btn" id="imp" type="button">목록 백업 불러오기</button>
+    <button class="btn" id="reset" type="button">원래 목록으로 되돌리기</button>
+    <input type="file" id="impf" accept=".json,application/json" hidden>
+  </div>
+</div></section>
+<div class="wrap"><p id="toast" role="status" aria-live="polite"></p></div>
+<footer class="wrap">이 목록에는 접속 코드나 비밀번호를 적지 마세요. 공개 저장소에 올리면 누구나 볼 수 있어요.</footer>
+
+<style>
+dialog{border:0;padding:0;width:min(520px,calc(100% - 24px));background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,20,25,.55)}
+dialog form{padding:22px;display:grid;gap:12px}
+dialog h2{margin:0;font:600 22px "Source Serif 4","Noto Serif KR",serif}
+dialog label{display:grid;gap:4px;font-size:14px;font-weight:600}
+dialog input,dialog textarea,dialog select{min-height:44px;padding:8px 12px;border:1px solid var(--line);background:var(--card);font-size:16px;font-weight:400}
+dialog textarea{min-height:72px;resize:vertical}
+dialog small{font-weight:400;color:var(--mute);font-size:13px}
+.colors{display:flex;gap:8px;flex-wrap:wrap}
+.colors button{width:40px;height:40px;border:0}
+.colors button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
+.dact{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+</style>
+<dialog id="dlg">
+  <form id="frm" method="dialog">
+    <h2 id="dtitle">프로그램 추가</h2>
+    <label>이름<input id="fName" required maxlength="40" placeholder="예: 재활계획서 작성"></label>
+    <label>주소
+      <input id="fUrl" required placeholder="https://… 또는 tools/파일이름.html">
+      <small>Vercel·GitHub 주소는 그대로 붙여넣으세요. HTML 파일은 저장소의 tools 폴더에 올린 뒤 tools/파일이름.html로 적어요.</small>
+    </label>
+    <label>분류<input id="fCat" list="catlist" maxlength="20" placeholder="예: 기록·서류"><datalist id="catlist"></datalist></label>
+    <label>설명<textarea id="fDesc" maxlength="120" placeholder="무엇을 하는 프로그램인지 한 줄로"></textarea></label>
+    <div><div style="font-size:14px;font-weight:600;margin-bottom:6px">카드 색</div><div class="colors" id="fColors"></div></div>
+    <div class="dact">
+      <button class="btn" type="button" id="dcancel">취소</button>
+      <button class="btn main" type="submit">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<script id="data" type="application/json">
+[
+  {"id":"rehab","name":"재활계획서·평가서 작성","url":"https://claude-rehab-plan.vercel.app","cat":"기록·서류","desc":"상담일지를 바탕으로 재활계획서와 평가서를 작성해요.","color":"#2e6f8e"},
+  {"id":"office","name":"내맘대로 오피스","url":"https://new-rehab.vercel.app","cat":"업무 비서","desc":"팀별로 일을 맡기는 나만의 AI 사무실이에요.","color":"#e3120b"},
+  {"id":"capture","name":"캡처 크기 맞추기","url":"tools/capture-resize.html","cat":"이미지·SNS","desc":"캡처한 화면을 인스타·블로그 크기에 맞춰 저장해요.","color":"#6b4fa0"}
+]
+</script>
+
+<script>
+{
+const TEMPLATE='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
+const $=id=>document.getElementById(id);
+const BAKED=$('data').textContent.trim();
+const COLORS=['#2e6f8e','#e3120b','#6b4fa0','#1f7a5a','#c26a00','#121212'];
+const KEY='toolhub.v1';
+let list,changed=false,cat='전체',undo=null,editId=null,pickColor=COLORS[0],tt=0;
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const msg=t=>{$('toast').textContent=t;clearTimeout(tt);tt=setTimeout(()=>{$('toast').textContent=''},6000)};
+const baked=()=>{try{return JSON.parse(BAKED)}catch(e){return[]}};
+
+try{
+  const s=JSON.parse(localStorage.getItem(KEY)||'null');
+  if(s&&s.base===BAKED&&Array.isArray(s.list)){list=s.list;changed=JSON.stringify(list)!==JSON.stringify(baked())}
+}catch(e){}
+if(!list)list=baked();
+
+function keep(){
+  changed=JSON.stringify(list)!==JSON.stringify(baked());
+  try{changed?localStorage.setItem(KEY,JSON.stringify({base:BAKED,list})):localStorage.removeItem(KEY)}catch(e){}
+}
+
+function kind(u){
+  if(/vercel\.app/i.test(u))return'Vercel';
+  if(/github\.(io|com)/i.test(u))return'GitHub';
+  if(/\.html?($|[?#])/i.test(u)||!/^https?:/i.test(u))return'HTML 파일';
+  return'웹사이트';
+}
+const short=u=>u.replace(/^https?:\/\//,'').replace(/\/$/,'');
+const href=u=>/^(https?:\/\/|tools\/|\.\/|\/)/i.test(u)?u:(/^[\w.-]+\.[a-z]{2,}/i.test(u)?'https://'+u:u);
+
+function render(){
+  const cats=['전체',...new Set(list.map(x=>x.cat||'기타'))];
+  if(!cats.includes(cat))cat='전체';
+  $('cats').innerHTML=cats.map(c=>`<button type="button" data-c="${esc(c)}" aria-pressed="${c===cat}">${esc(c)}</button>`).join('');
+  $('catlist').innerHTML=cats.slice(1).map(c=>`<option value="${esc(c)}">`).join('');
+  const q=$('q').value.trim().toLowerCase();
+  const shown=list.filter(x=>(cat==='전체'||(x.cat||'기타')===cat)&&(!q||(x.name+' '+x.desc+' '+x.cat).toLowerCase().includes(q)));
+  $('grid').innerHTML=shown.map(x=>{
+    const i=list.indexOf(x);
+    return `<article class="card">
+      <a class="open" href="${esc(href(x.url))}" target="_blank" rel="noopener">
+        <span class="ico" style="background:${esc(x.color||COLORS[0])}">${esc((x.name||'?').trim().charAt(0))}</span>
+        <span><h3>${esc(x.name)}</h3><p class="d">${esc(x.desc)}</p></span>
+      </a>
+      <div class="foot"><span class="url">${esc(short(x.url))}</span><span class="badge">${kind(x.url)}</span></div>
+      <div class="ed">
+        <button type="button" data-a="up" data-i="${i}" ${i===0?'disabled':''} aria-label="${esc(x.name)} 앞으로">↑ 앞으로</button>
+        <button type="button" data-a="down" data-i="${i}" ${i===list.length-1?'disabled':''} aria-label="${esc(x.name)} 뒤로">↓ 뒤로</button>
+        <button type="button" data-a="mod" data-i="${i}">수정</button>
+        <button type="button" data-a="del" data-i="${i}" class="del">삭제</button>
+      </div>
+    </article>`}).join('');
+  $('empty').hidden=shown.length>0;
+  const ed=document.body.classList.contains('editing');
+  $('savebox').hidden=!(ed||changed);
+  $('noticeWrap').innerHTML=changed&&!ed?`<div class="notice"><p>이 컴퓨터에서 바꾼 목록이 있어요. 다른 컴퓨터에도 보이게 하려면 아래 "홈페이지 파일 만들기"를 써 주세요.</p></div>`:'';
+}
+
+$('q').addEventListener('input',render);
+$('cats').addEventListener('click',e=>{const b=e.target.closest('button');if(b){cat=b.dataset.c;render()}});
+$('edit').onclick=()=>{
+  const on=!document.body.classList.contains('editing');
+  document.body.classList.toggle('editing',on);
+  $('edit').setAttribute('aria-pressed',on);$('edit').textContent=on?'편집 끝내기':'편집하기';
+  $('add').hidden=!on;render();
+};
+
+$('fColors').innerHTML=COLORS.map(c=>`<button type="button" data-c="${c}" style="background:${c}" aria-label="색 ${c}"></button>`).join('');
+const paint=()=>$('fColors').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===pickColor));
+$('fColors').addEventListener('click',e=>{const b=e.target.closest('button');if(b){pickColor=b.dataset.c;paint()}});
+
+function openForm(i){
+  editId=i;const x=i==null?{name:'',url:'',cat:'',desc:'',color:COLORS[list.length%COLORS.length]}:list[i];
+  $('dtitle').textContent=i==null?'프로그램 추가':'프로그램 수정';
+  $('fName').value=x.name;$('fUrl').value=x.url;$('fCat').value=x.cat;$('fDesc').value=x.desc;
+  pickColor=x.color||COLORS[0];paint();
+  $('dlg').showModal();$('fName').focus();
+}
+$('add').onclick=()=>openForm(null);
+$('dcancel').onclick=()=>$('dlg').close();
+$('frm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const x={name:$('fName').value.trim(),url:$('fUrl').value.trim(),cat:$('fCat').value.trim()||'기타',desc:$('fDesc').value.trim(),color:pickColor};
+  if(!x.name||!x.url)return;
+  if(editId==null){x.id='t'+Date.now().toString(36);list.push(x);msg(`"${x.name}"을(를) 추가했어요.`)}
+  else{x.id=list[editId].id;list[editId]=x;msg('수정했어요.')}
+  keep();$('dlg').close();render();
+});
+
+$('grid').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  const i=+b.dataset.i,a=b.dataset.a;
+  if(a==='mod')return openForm(i);
+  if(a==='up'&&i>0)[list[i-1],list[i]]=[list[i],list[i-1]];
+  if(a==='down'&&i<list.length-1)[list[i+1],list[i]]=[list[i],list[i+1]];
+  if(a==='del'){
+    undo={x:list[i],i};list.splice(i,1);
+    $('toast').innerHTML=`"${esc(undo.x.name)}"을(를) 지웠어요. <button type="button" class="btn" id="und" style="min-height:36px;margin-inline-start:8px">되돌리기</button>`;
+    clearTimeout(tt);tt=setTimeout(()=>{$('toast').textContent='';undo=null},8000);
+  }
+  keep();render();
+});
+document.addEventListener('click',e=>{
+  if(e.target.id==='und'&&undo){list.splice(undo.i,0,undo.x);undo=null;keep();render();msg('되돌렸어요.')}
+});
+
+function download(name,text,type){
+  const u=URL.createObjectURL(new Blob([text],{type}));
+  const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),2000);
+}
+$('bake').onclick=()=>{
+  const json='\n'+JSON.stringify(list,null,2).replace(/</g,'\\u003c')+'\n';
+  const out=TEMPLATE.replace(/(<script id="data" type="application\/json">)[\s\S]*?(<\/script>)/,(m,a,b)=>a+json+b);
+  download('index.html',out,'text/html');
+  msg('index.html을 내려받았어요. GitHub 저장소의 index.html에 덮어 올려 주세요.');
+};
+$('exp').onclick=()=>{download('tool-list-backup.json',JSON.stringify(list,null,2),'application/json');msg('목록 백업을 내려받았어요.')};
+$('imp').onclick=()=>$('impf').click();
+$('impf').onchange=e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  f.text().then(t=>{
+    const v=JSON.parse(t);
+    if(!Array.isArray(v)||!v.every(x=>x&&typeof x.name==='string'&&typeof x.url==='string'))throw 0;
+    list=v.map(x=>({id:String(x.id||'t'+Math.random().toString(36).slice(2,8)),name:x.name,url:x.url,cat:String(x.cat||'기타'),desc:String(x.desc||''),color:COLORS.includes(x.color)?x.color:COLORS[0]}));
+    keep();render();msg('목록 백업을 불러왔어요.');
+  }).catch(()=>msg('이 파일은 목록 백업 파일이 아니에요.'));
+};
+$('reset').onclick=()=>{
+  if($('reset').dataset.ok!=='1'){$('reset').dataset.ok='1';$('reset').textContent='한 번 더 누르면 되돌려요';setTimeout(()=>{$('reset').dataset.ok='';$('reset').textContent='원래 목록으로 되돌리기'},4000);return}
+  list=baked();keep();render();$('reset').dataset.ok='';$('reset').textContent='원래 목록으로 되돌리기';msg('원래 목록으로 되돌렸어요.');
+};
+
+render();
+}
+</script>
+</body>
+</html>
