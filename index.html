@@ -62,7 +62,7 @@ h1{font:500 clamp(52px,11vw,96px)/1 Poppins,"Noto Sans KR",sans-serif;margin:0 0
 .ic{width:56px;height:56px;border-radius:50%;background:var(--tile);display:grid;place-items:center}
 .ic svg{width:50px;height:50px;display:block}
 .tile:hover .ic svg{transform:translateY(-2px) rotate(-4deg);transition:transform .15s}
-.mons{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.mons{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;max-height:260px;overflow-y:auto;padding:2px}
 .mons button{aspect-ratio:1;border:2px solid transparent;border-radius:12px;background:light-dark(#eef2f5,#22344a);padding:2px;display:grid;place-items:center}
 .mons button svg{width:100%;max-width:52px;height:auto}
 .mons button[aria-pressed=true]{border-color:#1a73e8;background:light-dark(#e3edfb,#2d4460)}
@@ -172,23 +172,35 @@ const KEY='toolhub.v1';
 let list,changed=false,menuI=-1,editI=null,pick=COLORS[0],pickM=0,undo=null,tt=0,dragI=-1;
 const MONS=[
  {b:0,e:2,m:'smile',x:'horns'},{b:0,e:1,m:'open',x:'ant'},{b:1,e:2,m:'teeth',x:''},{b:2,e:2,m:'o',x:''},{b:3,e:2,m:'smile',x:''},
- {b:4,e:3,m:'fang',x:'ears'},{b:0,e:3,m:'teeth',x:'ant'},{b:1,e:1,m:'smile',x:'horns'},{b:2,e:1,m:'fang',x:'ant'},{b:4,e:2,m:'open',x:'horns'}];
-const BODY=['M32 12c12 0 20 9 20 21s-8 19-20 19-20-7-20-19 8-21 20-21z','M14 22q0-10 18-10t18 10v24q0 6-6 6H20q-6 0-6-6z','M14 30q0-18 18-18t18 18v22l-6-4-6 4-6-4-6 4-6-4-6 4z','M32 10l5 7 8-3 1 8 8 2-4 7 5 6-7 4 1 8-8-1-3 8-6-5-6 5-3-8-8 1 1-8-7-4 5-6-4-7 8-2 1-8 8 3z','M20 18q12-8 24 0 8 6 6 20-2 14-18 14T14 38q-2-14 6-20z'];
-const EYES={1:[[32,30,7]],2:[[25,30,5],[39,30,5]],3:[[22,31,4],[32,26,4],[42,31,4]]};
+ {b:4,e:3,m:'fang',x:'ears'},{b:0,e:3,m:'teeth',x:'ant'},{b:1,e:1,m:'smile',x:'horns'},{b:2,e:1,m:'fang',x:'ant'},{b:4,e:2,m:'open',x:'horns'},
+ {b:5,e:2,m:'tongue',x:'uni'},{b:6,e:'z',m:'smile',x:''},{b:7,e:1,m:'zig',x:''},{b:8,e:'big',m:'o',x:'bow'},{b:0,e:'big',m:'tongue',x:'crown'},
+ {b:5,e:1,m:'teeth',x:'sprout'},{b:6,e:2,m:'wavy',x:'wings'},{b:7,e:3,m:'open',x:'horns'},{b:8,e:2,m:'fang',x:'ant'},{b:3,e:'z',m:'o',x:'crown'},
+ {b:4,e:'big',m:'smile',x:'bow'},{b:1,e:3,m:'zig',x:'sprout'},{b:2,e:'big',m:'tongue',x:'uni'},{b:0,e:2,m:'wavy',x:'wings'}];
+const BODY=['M32 12c12 0 20 9 20 21s-8 19-20 19-20-7-20-19 8-21 20-21z','M14 22q0-10 18-10t18 10v24q0 6-6 6H20q-6 0-6-6z','M14 30q0-18 18-18t18 18v22l-6-4-6 4-6-4-6 4-6-4-6 4z','M32 10l5 7 8-3 1 8 8 2-4 7 5 6-7 4 1 8-8-1-3 8-6-5-6 5-3-8-8 1 1-8-7-4 5-6-4-7 8-2 1-8 8 3z','M20 18q12-8 24 0 8 6 6 20-2 14-18 14T14 38q-2-14 6-20z','M20 22a12 12 0 0 1 24 0v24q0 6-6 6H26q-6 0-6-6z','M18 48q-9 0-9-9t9-9q0-14 14-14t14 14q9 0 9 9t-9 9z','M13 34q0-22 19-22t19 22q0 4-3 6v8q0 3-3 0v-4q-3 2-6 3v6q0 3-3 0v-6q-4 0-8-2v5q0 3-3 0v-8q-3-2-3-6z','M32 10q4 0 7 6l12 26q3 10-7 10H20q-10 0-7-10l12-26q3-6 7-6z'];
+const EYES={1:[[32,30,7]],2:[[25,30,5],[39,30,5]],3:[[22,31,4],[32,26,4],[42,31,4]],big:[[24,30,6.5],[40,30,6.5]],z:[]};
 const hash=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return h};
-const monOf=x=>Number.isInteger(x.mon)&&x.mon>=0&&x.mon<MONS.length?x.mon:hash(x.id||x.name)%MONS.length;
+const monOf=x=>Number.isInteger(x.mon)&&x.mon>=0&&x.mon<MONS.length?x.mon:hash(x.id||x.name)%10;
 function monster(k,col){
   const M=MONS[k],c=COLORS.includes(col)?col:COLORS[0],d='#1b1b2b';
   let g='';
   if(M.x==='ears')g+=`<path d="M17 24l-3-13 11 6zM47 24l3-13-11 6z" fill="${c}"/>`;
   if(M.x==='horns')g+='<path d="M21 17l-4-10 9 6zM43 17l4-10-9 6z" fill="#ffe08a"/>';
   if(M.x==='ant')g+=`<path d="M32 13V5" stroke="${d}" stroke-width="2.5"/><circle cx="32" cy="5" r="3.5" fill="#ffcf2e"/>`;
+  if(M.x==='uni')g+='<path d="M29 15l3-12 3 12z" fill="#ffe08a"/><path d="M30 10h4M31 6h2" stroke="#f4b740" stroke-width="1.2"/>';
+  if(M.x==='sprout')g+='<path d="M32 15V6" stroke="#3a9d3a" stroke-width="2.5"/><path d="M32 8q-8-6-11 1 7 3 11-1zM32 8q8-6 11 1-7 3-11-1z" fill="#5cbf4a"/>';
+  if(M.x==='wings')g+='<ellipse cx="10" cy="30" rx="7" ry="11" fill="#fff" opacity=".9" transform="rotate(-20 10 30)"/><ellipse cx="54" cy="30" rx="7" ry="11" fill="#fff" opacity=".9" transform="rotate(20 54 30)"/>';
   g+=`<path d="${BODY[M.b]}" fill="${c}"/>`;
+  if(M.x==='crown')g+='<path d="M22 17l3-10 4 6 3-8 3 8 4-6 3 10z" fill="#ffcf2e" stroke="#e8a400" stroke-width="1"/>';
+  if(M.x==='bow')g+='<path d="M42 15l-8-5v10zM42 15l8-5v10z" fill="#ff6f9f"/><circle cx="42" cy="15" r="2.5" fill="#ff3d7f"/>';
+  if(M.e==='z')g+=`<path d="M20 30q4 4 8 0M36 30q4 4 8 0" fill="none" stroke="${d}" stroke-width="2.5" stroke-linecap="round"/>`;
   g+='<circle cx="19" cy="39" r="3.2" fill="#ff8fb1" opacity=".6"/><circle cx="45" cy="39" r="3.2" fill="#ff8fb1" opacity=".6"/>';
   for(const [x,y,r] of EYES[M.e])g+=`<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/><circle cx="${x+r*.2}" cy="${y+r*.15}" r="${r*.55}" fill="${d}"/><circle cx="${x+r*.4}" cy="${y-r*.25}" r="${r*.18}" fill="#fff"/>`;
   if(M.m==='smile')g+=`<path d="M26 41q6 6 12 0" fill="none" stroke="${d}" stroke-width="2.5" stroke-linecap="round"/>`;
   if(M.m==='open')g+=`<ellipse cx="32" cy="43" rx="5" ry="4" fill="${d}"/><ellipse cx="32" cy="45" rx="3" ry="1.6" fill="#ff6f8f"/>`;
   if(M.m==='o')g+=`<circle cx="32" cy="43" r="3" fill="${d}"/>`;
+  if(M.m==='tongue')g+=`<path d="M26 41q6 6 12 0" fill="none" stroke="${d}" stroke-width="2.5" stroke-linecap="round"/><path d="M33 43q4 0 3 5-3 2-4-2z" fill="#ff6f8f"/>`;
+  if(M.m==='zig')g+=`<path d="M24 43l3-3 3 3 2-3 2 3 3-3 3 3" fill="none" stroke="${d}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  if(M.m==='wavy')g+=`<path d="M25 43q2-3 4 0t3 0 3 0 4 0" fill="none" stroke="${d}" stroke-width="2.2" stroke-linecap="round"/>`;
   if(M.m==='teeth')g+=`<path d="M24 40h16q-1 8-8 8t-8-8z" fill="${d}"/><path d="M27 40h3v3h-3zM34 40h3v3h-3z" fill="#fff"/>`;
   if(M.m==='fang')g+=`<path d="M25 41q7 6 14 0" fill="none" stroke="${d}" stroke-width="2.5" stroke-linecap="round"/><path d="M28 43l2 4 2-3z" fill="#fff"/>`;
   return `<svg viewBox="0 0 64 64" aria-hidden="true">${g}</svg>`;
