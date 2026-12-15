@@ -52,5 +52,14 @@
     "desc": "새희망둥지 직원교육관리",
     "color": "#c26a00",
     "mon": 8
+  },
+  {
+    "name": "당번노트",
+    "url": "https://minseok3773.github.io/artcraft/",
+    "desc": "설거지, 분리수거, 대청소",
+    "color": "#5f6b76",
+    "mon": 16,
+    "id": "tmxogm3do",
+    "cat": "기타"
   }
 ]
