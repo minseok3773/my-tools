@@ -115,7 +115,7 @@ h1 span:nth-child(odd){transform:rotate(-4deg)}h1 span:nth-child(even){transform
 .sync button{border:0;background:#ff8fb1;color:#fff;border-radius:999px;min-height:36px;padding:0 14px;font-weight:700;font-size:14px}
 </style>
   <div class="tiles" id="tiles"></div>
-  <div id="syncWrap"></div>
+  <div id="syncWrap" aria-live="polite"></div>
 </main>
 
 <style>
@@ -322,7 +322,7 @@ try{
   const s=JSON.parse(localStorage.getItem(KEY)||'null');
   if(s&&Array.isArray(s.list)){
     list=s.list;
-    if(s.base!==BAKED){
+    if(s.base!==BAKED&&!s.pending&&localStorage.getItem('toolhub.pending')!=='1'){
       let old=[];try{old=JSON.parse(s.base).map(x=>x.id)}catch(e){}
       const nu=u=>String(u||'').trim().toLowerCase().replace(/\/+$/,'');
       list=list.concat(baked().filter(b=>!old.includes(b.id)&&!list.some(x=>x.id===b.id||nu(x.url)===nu(b.url)||x.name===b.name)));
@@ -338,52 +338,105 @@ if(!list)list=baked();
 const GH={o:'minseok3773',r:'my-tools',b:'data',f:'shortcuts.json'};
 const GH_URL=`https://api.github.com/repos/${GH.o}/${GH.r}/contents/${GH.f}`;
 const TKEY='toolhub.token',PKEY='toolhub.pending';
+let issue='',storageWarning='',running=false,revision=0,baseSha;
+const storageHelp='브라우저에 저장할 수 없어요. 사이트 데이터 저장 권한과 여유 공간을 확인하세요.';
 let tok='',rsha=null,pending=false,syncState='',pushT=0;
-try{tok=localStorage.getItem(TKEY)||''}catch(e){}
+try{tok=localStorage.getItem(TKEY)||''}catch(e){storageWarning=storageHelp}
 changed=JSON.stringify(list)!==JSON.stringify(baked());
 try{const pv=localStorage.getItem(PKEY);pending=pv===null?changed:pv==='1'}catch(e){pending=changed}
-function setPending(v){pending=v;try{localStorage.setItem(PKEY,v?'1':'0')}catch(e){}}
-function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify({base:BAKED,list}))}catch(e){}}
+try{
+  const saved=JSON.parse(localStorage.getItem(KEY));
+  if(saved && typeof saved.pending==='boolean'){pending=saved.pending;baseSha=saved.sha}
+}catch{}
+function saveLocal(){
+  try{
+    const value=JSON.stringify({base:BAKED,list,pending,sha:baseSha});
+    localStorage.setItem(KEY,value);
+    if(localStorage.getItem(KEY)!==value)throw Error();
+    storageWarning='';
+    localStorage.setItem(PKEY,pending?'1':'0');
+  }catch{storageWarning=storageHelp+' 창을 닫기 전에 목록을 백업하세요.'}
+}
 function keep(){
   changed=JSON.stringify(list)!==JSON.stringify(baked());
-  saveLocal();setPending(true);
-  if(tok){syncState='busy';clearTimeout(pushT);pushT=setTimeout(()=>pushNow(),700)}
+  revision++;pending=true;saveLocal();
+  if(tok&&!running&&syncState!=='err'){syncState='busy';clearTimeout(pushT);pushT=setTimeout(()=>pushNow(),700)}
 }
 const b64e=s=>{const u=new TextEncoder().encode(s);let b='';for(const c of u)b+=String.fromCharCode(c);return btoa(b)};
 const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/\s/g,'')),c=>c.charCodeAt(0)));
 const ghHead=t=>Object.assign({Accept:'application/vnd.github+json'},t?{Authorization:'Bearer '+t}:{});
 async function ghGet(t){
-  const r=await fetch(`${GH_URL}?ref=${GH.b}&_=${Date.now()}`,{cache:'no-store',headers:ghHead(t)});
+  const r=await fetch(`${GH_URL}?ref=${GH.b}&_=${Date.now()}`,{signal:AbortSignal.timeout(15000),cache:'no-store',headers:ghHead(t)});
   if(r.status===404)return{list:null,sha:null,status:404};
   if(!r.ok)return{error:r.status};
   const j=await r.json();
   let v=null;try{v=JSON.parse(b64d(j.content))}catch(e){}
-  return{list:Array.isArray(v)?v:null,sha:j.sha};
+  return Array.isArray(v)&&v.every(x=>x&&typeof x.name==='string'&&typeof x.url==='string')&&j.sha?{list:v,sha:j.sha}:{error:-2};
 }
-async function ghPut(t){
-  const body=()=>JSON.stringify(Object.assign({message:"seok'office 바로가기 목록 바꿈",content:b64e(JSON.stringify(list,null,2)+'\n'),branch:GH.b},rsha?{sha:rsha}:{}));
-  const put=()=>fetch(GH_URL,{method:'PUT',headers:Object.assign(ghHead(t),{'Content-Type':'application/json'}),body:body()});
-  let r=await put();
-  if(r.status===409||r.status===422){const g=await ghGet(t);if(g.sha)rsha=g.sha;r=await put()}
+async function ghPut(t,items){
+  const body=()=>JSON.stringify(Object.assign({message:"seok'office 바로가기 목록 바꿈",content:b64e(JSON.stringify(items,null,2)+'\n'),branch:GH.b},rsha?{sha:rsha}:{}));
+  const put=()=>fetch(GH_URL,{signal:AbortSignal.timeout(15000),method:'PUT',headers:Object.assign(ghHead(t),{'Content-Type':'application/json'}),body:body()});
+  const r=await put();
   if(!r.ok)return r.status;
   const j=await r.json();rsha=j.content&&j.content.sha||rsha;return 0;
 }
-async function pushNow(){
-  if(!tok)return;
-  syncState='busy';render();
-  let st;try{st=await ghPut(tok)}catch(e){st=-1}
-  if(st===0){setPending(false);syncState='ok'}
-  else{syncState='err';if(st===401){toast('GitHub 토큰이 맞지 않아요. 목록 관리에서 다시 넣어 주세요.')}else toast('모든 컴퓨터에 반영하지 못했어요. 인터넷 연결을 확인해 주세요.')}
-  render();
+function explain(code){
+  if(code===401)return '토큰이 만료되었거나 유효하지 않아요. 토큰을 확인하세요.';
+  if(code===403||code===404)return 'my-tools 저장소와 Contents 읽기·쓰기 권한, GitHub 요청 한도를 확인하세요. ('+code+')';
+  if(code===409||code===422)return '저장 충돌 또는 요청 오류예요. 목록을 백업하고 다시 시도하세요. ('+code+')';
+  if(code===-2)return 'GitHub 목록 형식을 확인하세요. 기존 목록은 유지했어요.';
+  return code>0?'GitHub 오류 ('+code+'). 잠시 후 다시 시도하세요.':'연결이 끊겼거나 응답이 늦어요. 인터넷 연결을 확인하고 다시 시도하세요.';
 }
-async function startSync(){
-  let g;try{g=await ghGet(tok)}catch(e){return}
-  if(g.error){if(tok&&g.error===401){syncState='err';render()}return}
-  rsha=g.sha;
-  if(tok&&(pending||!g.list)){pushNow();return}
-  if(!pending&&g.list&&JSON.stringify(g.list)!==JSON.stringify(list)){list=g.list;changed=JSON.stringify(list)!==JSON.stringify(baked());saveLocal()}
-  if(tok)syncState='ok';
+function pushNow(){return startSync()}
+async function startSync(candidate){
+  const setup=!!candidate,t=candidate||tok;
+  if(running)return;
+  running=true;clearTimeout(pushT);syncState='busy';issue='';
+  $('tokOn').disabled=$('tokOff').disabled=true;
+  if(setup)$('scancel').disabled=true;
   render();
+  let sent=revision,success=false;
+  try{
+    const g=await ghGet(t);
+    if(g.error)throw Error(explain(g.error));
+    rsha=g.sha;
+    const same=JSON.stringify(g.list)===JSON.stringify(list);
+    if(!t){
+      if(!pending&&g.list){list=g.list;baseSha=g.sha;saveLocal()}
+      else if(pending&&same){pending=false;baseSha=g.sha;saveLocal()}
+      syncState='';return;
+    }
+    if(pending&&!same&&g.list&&baseSha!==g.sha){
+      if(!confirm('GitHub 목록과 이 컴퓨터의 목록이 달라요. 확인을 누르면 GitHub 목록 전체를 이 컴퓨터의 목록으로 바꿉니다. 두 목록을 모두 유지하려면 취소하세요.'))
+        throw Error('반영을 보류했어요. 이 컴퓨터의 목록을 백업하고 GitHub 목록을 확인하세요.');
+    }
+    sent=revision;
+    if((pending&&!same)||!g.list||setup){
+      const items=!pending&&g.list?g.list:list;
+      const code=await ghPut(t,items);
+      if(code)throw Error(explain(code));
+      if(sent===revision)list=items;
+    }else if(!pending)list=g.list;
+    baseSha=rsha;pending=revision!==sent;saveLocal();
+    if(setup){
+      try{
+        localStorage.setItem(TKEY,t);
+        if(localStorage.getItem(TKEY)!==t)throw Error();
+      }catch{throw Error('목록은 GitHub에 반영했지만 토큰 저장을 확인하지 못했어요. '+storageHelp)}
+      tok=t;$('tokIn').value='';$('sdlg').close();toast('토큰 저장을 확인했어요. 자동 반영을 켰어요.');
+    }
+    syncState=pending?'busy':'ok';success=true;
+  }catch(e){
+    issue=e.name==='Error'?e.message:explain(-1);
+    syncState='err';
+    if(setup)$('tokMsg').textContent=issue;
+  }finally{
+    running=false;
+    $('tokOn').disabled=$('tokOff').disabled=$('scancel').disabled=false;
+    changed=JSON.stringify(list)!==JSON.stringify(baked());
+    render();
+    if(success&&pending)pushT=setTimeout(pushNow,300);
+  }
 }
 
 const href=u=>/^(https?:\/\/|tools\/|\.\/|\/)/i.test(u)?u:(/^[\w-]+(\.[\w-]+)+(\/|$)/i.test(u)?'https://'+u:u);
@@ -407,10 +460,15 @@ function render(){
     </div>`).join('')
     +(q&&!shown.length?`<p class="none">"${esc($('q').value.trim())}"와(과) 맞는 바로가기가 없어요. Enter를 누르면 Google에서 검색해요.</p>`:'')
     +(q?'':`<button class="addt" type="button" id="addBtn"><span class="ic">+</span><span class="nm">바로가기 추가</span></button>`);
-  $('syncWrap').innerHTML=tok
-    ?(syncState==='err'?`<div class="sync"><span>모든 컴퓨터에 반영하지 못했어요.</span><button type="button" id="retryBtn">다시 반영하기</button></div>`
-      :`<p class="synced">${syncState==='busy'?'모든 컴퓨터에 반영하는 중…':'✓ 바꾸면 모든 컴퓨터에 자동으로 반영돼요'}</p>`)
-    :(pending?`<div class="sync"><span>바꾼 목록은 지금 이 컴퓨터에만 있어요.</span><button type="button" id="syncBtn">모든 컴퓨터에 자동 반영 켜기</button></div>`:'');
+  const status=$('syncWrap');
+  status.innerHTML=storageWarning?'<p role="alert">'+esc(storageWarning)+'</p>':'';
+  if(syncState==='err'){
+    status.innerHTML+='<div class="sync"><span>🔴 동기화 실패 · '+esc(issue)+(pending?' 변경분이 남아 있어요.':'')+'</span><button id="retryBtn" type="button">다시 시도</button><button type="button" id="syncBtn">토큰 설정</button></div>';
+  }else if(tok){
+    status.innerHTML+='<p class="synced">'+(syncState==='ok'?'🟢 GitHub 연결됨 · 자동 반영 켜짐':'GitHub 연결 및 반영 확인 중…')+'</p>';
+  }else if(pending){
+    status.innerHTML+='<div class="sync"><span>바꾼 목록은 아직 GitHub에 반영되지 않았어요.</span><button type="button" id="syncBtn">모든 컴퓨터에 자동 반영 켜기</button></div>';
+  }
 }
 
 $('q').addEventListener('input',render);
@@ -451,7 +509,7 @@ document.addEventListener('click',e=>{
   if(e.target.id==='undoBtn'&&undo){list.splice(undo.i,0,undo.x);undo=null;keep();render();toast('바로가기를 되돌렸어요.');return}
   if(e.target.closest('#addBtn')){openForm(null);return}
   if(e.target.id==='syncBtn'){openSync();return}
-  if(e.target.id==='retryBtn'){pushNow();return}
+  if(e.target.id==='retryBtn'){if(!tok&&pending)openSync();else pushNow();return}
   closeMenu();
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
@@ -495,23 +553,23 @@ $('tiles').addEventListener('drop',e=>{
 });
 
 function mstate(){$('mstate').textContent=tok?'이 컴퓨터는 자동 반영이 켜져 있어요. 바꾸면 모든 컴퓨터에 똑같이 보여요.':'이 컴퓨터는 자동 반영이 꺼져 있어요. 다른 컴퓨터에서 바꾼 목록은 보이지만, 여기서 바꾼 것은 이 컴퓨터에만 남아요.'}
-function openSync(){$('tokIn').value='';$('tokMsg').textContent=tok?'지금 켜져 있어요.':'';$('tokOff').hidden=!tok;if($('mdlg').open)$('mdlg').close();$('sdlg').showModal()}
+function openSync(){$('tokIn').value='';$('tokMsg').textContent=issue||(tok?'저장된 토큰이 있어요. 교체할 때만 입력하세요.':'');$('tokOff').hidden=!tok;if($('mdlg').open)$('mdlg').close();$('sdlg').showModal()}
 $('syncOpen').onclick=openSync;
 $('scancel').onclick=()=>$('sdlg').close();
-$('tokOff').onclick=()=>{tok='';try{localStorage.removeItem(TKEY)}catch(e){}syncState='';$('sdlg').close();render();toast('이 컴퓨터에서 자동 반영을 껐어요.')};
-$('sform2').addEventListener('submit',async e=>{
+$('sdlg').addEventListener('cancel',e=>{if($('scancel').disabled)e.preventDefault()});
+$('sdlg').addEventListener('close',()=>{$('tokIn').value=''});
+$('tokOff').onclick=()=>{
+  try{localStorage.removeItem(TKEY);if(localStorage.getItem(TKEY)!==null)throw Error()}
+  catch{$('tokMsg').textContent='토큰 삭제를 확인하지 못했어요. '+storageHelp;return}
+  clearTimeout(pushT);tok='';issue='';syncState='';$('sdlg').close();render();toast('이 컴퓨터에서 자동 반영을 껐어요.');
+};
+$('sform2').addEventListener('submit',e=>{
   e.preventDefault();
-  const t=$('tokIn').value.trim();if(!t){$('tokMsg').textContent='토큰을 붙여넣어 주세요.';return}
-  $('tokOn').disabled=true;$('tokMsg').textContent='확인하는 중…';
-  let g;try{g=await ghGet(t)}catch(_){g={error:-1}}
-  if(g.error){$('tokOn').disabled=false;$('tokMsg').textContent=g.error===401?'토큰이 맞지 않아요. 다시 복사해 주세요.':g.error===-1?'인터넷 연결을 확인해 주세요.':'GitHub에서 확인하지 못했어요('+g.error+').';return}
-  rsha=g.sha;
-  if(!pending&&g.list){list=g.list;saveLocal()}
-  const st=await ghPut(t).catch(()=>-1);
-  $('tokOn').disabled=false;
-  if(st!==0){$('tokMsg').textContent=(st===403||st===404)?'이 토큰으로는 저장할 수 없어요. my-tools 저장소와 Contents: Read and write를 확인해 주세요.':st===401?'토큰이 맞지 않아요.':'저장하지 못했어요('+st+').';return}
-  tok=t;try{localStorage.setItem(TKEY,t)}catch(_){}
-  setPending(false);syncState='ok';$('sdlg').close();render();toast('켜졌어요. 이제 바꾸면 모든 컴퓨터에 자동으로 반영돼요.');
+  const t=$('tokIn').value.trim();
+  if(!t){$('tokMsg').textContent='토큰을 붙여넣어 주세요.';return}
+  if(running)return;
+  $('tokMsg').textContent='GitHub 연결과 토큰 저장을 확인하고 있어요…';
+  startSync(t);
 });
 $('manageBtn').onclick=()=>{mstate();$('mdlg').showModal()};
 $('mclose').onclick=()=>$('mdlg').close();
