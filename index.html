@@ -112,6 +112,7 @@ h1 span:nth-child(odd){transform:rotate(-4deg)}h1 span:nth-child(even){transform
 .none{width:100%;margin:10px 0 0;color:var(--sub)}
 .sync{margin:30px auto 0;max-width:560px;font-size:14px;background:color-mix(in srgb,var(--puff) 85%,transparent);border:2px solid var(--ring);border-radius:18px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
 .synced{margin:26px 0 0;font-size:13px;color:var(--sub)}
+.lnk{border:0;background:none;padding:0;color:#d6457e;font-weight:700;text-decoration:underline;font-size:inherit}
 .sync button{border:0;background:#ff8fb1;color:#fff;border-radius:999px;min-height:36px;padding:0 14px;font-weight:700;font-size:14px}
 </style>
   <div class="tiles" id="tiles"></div>
@@ -200,7 +201,9 @@ dialog p{margin:0;color:var(--mute);font-size:15px}
       <li><b>Permissions → Repository permissions → Contents</b>: Read and write</li>
       <li>맨 아래 <b>Generate token</b> → 나온 토큰을 복사해 아래 칸에 붙여넣기</li>
     </ol>
-    <label>GitHub 토큰<input id="tokIn" type="password" autocomplete="off" placeholder="github_pat_로 시작하는 글자"></label>
+    <input type="text" name="username" autocomplete="username" value="seok-office" hidden>
+    <label>GitHub 토큰<input id="tokIn" name="password" type="password" autocomplete="current-password" placeholder="github_pat_로 시작하는 글자"></label>
+    <p style="font-size:13px">브라우저가 "비밀번호 저장"을 물으면 저장을 누르세요. 브라우저 기록이 지워져 다시 넣어야 할 때 칸을 누르면 바로 채워져요.</p>
     <p class="tokmsg" id="tokMsg" role="status"></p>
     <p style="font-size:13px">토큰은 비밀번호와 같아요. 이 컴퓨터의 인터넷 창에만 저장되고, 다른 사람에게 보내지 마세요.</p>
     <div class="dact">
@@ -267,6 +270,15 @@ dialog p{margin:0;color:var(--mute);font-size:15px}
     "desc": "새희망둥지 직원교육관리",
     "color": "#c26a00",
     "mon": 8
+  },
+  {
+    "id": "tmxogm3do",
+    "name": "당번노트",
+    "url": "https://minseok3773.github.io/artcraft/",
+    "cat": "기타",
+    "desc": "설거지, 분리수거, 대청소",
+    "color": "#5f6b76",
+    "mon": 16
   }
 ]
 </script>
@@ -340,17 +352,29 @@ const GH_URL=`https://api.github.com/repos/${GH.o}/${GH.r}/contents/${GH.f}`;
 const TKEY='toolhub.token',PKEY='toolhub.pending';
 let issue='',storageWarning='',running=false,revision=0,baseSha;
 const storageHelp='브라우저에 저장할 수 없어요. 사이트 데이터 저장 권한과 여유 공간을 확인하세요.';
-let tok='',rsha=null,pending=false,syncState='',pushT=0;
+let tok='',rsha=null,pending=false,syncState='',pushT=0,gone=[],warned=false;
+/* 2026-12-23: 브라우저 기록이 지워지거나 토큰이 없어도 바로가기가 사라지지 않게.
+   - GitHub 목록이 기준. 이 컴퓨터 목록이 GitHub 최신본을 바탕으로 한 게 아니면(baseSha 다름, 기록 지워진 브라우저 포함)
+     덮어쓰지 않고 합친다: GitHub 목록 + 여기서 추가한 것 − 여기서 직접 삭제한 것(gone).
+   - 읽기는 GitHub API → 안 되면 raw.githubusercontent.com(요청 한도 없음)으로 다시 읽는다. */
+const nu=u=>String(u||'').trim().toLowerCase().replace(/\/+$/,'');
+const sameItem=(a,b)=>(a.id&&a.id===b.id)||nu(a.url)===nu(b.url);
+function merge(remote,local){
+  const out=remote.filter(r=>!gone.some(g=>sameItem(r,g)));
+  for(const x of local)if(!out.some(r=>sameItem(r,x)))out.push(x);
+  return out;
+}
 try{tok=localStorage.getItem(TKEY)||''}catch(e){storageWarning=storageHelp}
 changed=JSON.stringify(list)!==JSON.stringify(baked());
 try{const pv=localStorage.getItem(PKEY);pending=pv===null?changed:pv==='1'}catch(e){pending=changed}
 try{
   const saved=JSON.parse(localStorage.getItem(KEY));
   if(saved && typeof saved.pending==='boolean'){pending=saved.pending;baseSha=saved.sha}
+  if(saved && Array.isArray(saved.gone))gone=saved.gone.filter(g=>g&&typeof g==='object');
 }catch{}
 function saveLocal(){
   try{
-    const value=JSON.stringify({base:BAKED,list,pending,sha:baseSha});
+    const value=JSON.stringify({base:BAKED,list,pending,sha:baseSha,gone});
     localStorage.setItem(KEY,value);
     if(localStorage.getItem(KEY)!==value)throw Error();
     storageWarning='';
@@ -361,17 +385,35 @@ function keep(){
   changed=JSON.stringify(list)!==JSON.stringify(baked());
   revision++;pending=true;saveLocal();
   if(tok&&!running&&syncState!=='err'){syncState='busy';clearTimeout(pushT);pushT=setTimeout(()=>pushNow(),700)}
+  if(!tok&&!warned){warned=true;setTimeout(()=>{if(!tok){openSync();$('tokMsg').textContent='이 컴퓨터는 자동 반영이 꺼져 있어서, 방금 바꾼 내용은 아직 GitHub에 저장되지 않았어요. 토큰을 넣고 켜기를 누르면 영구 저장돼요.'}},400)}
 }
 const b64e=s=>{const u=new TextEncoder().encode(s);let b='';for(const c of u)b+=String.fromCharCode(c);return btoa(b)};
 const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/\s/g,'')),c=>c.charCodeAt(0)));
 const ghHead=t=>Object.assign({Accept:'application/vnd.github+json'},t?{Authorization:'Bearer '+t}:{});
+const okList=v=>Array.isArray(v)&&v.every(x=>x&&typeof x.name==='string'&&typeof x.url==='string');
 async function ghGet(t){
-  const r=await fetch(`${GH_URL}?ref=${GH.b}&_=${Date.now()}`,{signal:AbortSignal.timeout(15000),cache:'no-store',headers:ghHead(t)});
+  let r;
+  try{r=await fetch(`${GH_URL}?ref=${GH.b}&_=${Date.now()}`,{signal:AbortSignal.timeout(15000),cache:'no-store',headers:ghHead(t)})}
+  catch(e){return{error:-1}}
   if(r.status===404)return{list:null,sha:null,status:404};
   if(!r.ok)return{error:r.status};
   const j=await r.json();
   let v=null;try{v=JSON.parse(b64d(j.content))}catch(e){}
-  return Array.isArray(v)&&v.every(x=>x&&typeof x.name==='string'&&typeof x.url==='string')&&j.sha?{list:v,sha:j.sha}:{error:-2};
+  return okList(v)&&j.sha?{list:v,sha:j.sha}:{error:-2};
+}
+/* 보기용 예비 읽기: API 요청 한도(회사처럼 여러 컴퓨터가 같은 인터넷을 쓰면 금방 참)나 차단, 토큰 문제와 상관없이 읽힌다. */
+async function rawGet(){
+  try{
+    const r=await fetch(`https://raw.githubusercontent.com/${GH.o}/${GH.r}/${GH.b}/${GH.f}?_=${Date.now()}`,{signal:AbortSignal.timeout(15000),cache:'no-store'});
+    if(!r.ok)return null;
+    const v=await r.json();return okList(v)?v:null;
+  }catch(e){return null}
+}
+async function readShared(t){
+  let g=await ghGet(t);
+  if(g.error&&t){const a=await ghGet('');if(!a.error)return Object.assign(a,{authErr:g.error})}
+  if(g.error){const v=await rawGet();if(v)return{list:v,sha:null,authErr:t?g.error:0,raw:true}}
+  return g;
 }
 async function ghPut(t,items){
   const body=()=>JSON.stringify(Object.assign({message:"seok'office 바로가기 목록 바꿈",content:b64e(JSON.stringify(items,null,2)+'\n'),branch:GH.b},rsha?{sha:rsha}:{}));
@@ -397,27 +439,34 @@ async function startSync(candidate){
   render();
   let sent=revision,success=false;
   try{
-    const g=await ghGet(t);
+    const g=await readShared(t);
     if(g.error)throw Error(explain(g.error));
-    rsha=g.sha;
-    const same=JSON.stringify(g.list)===JSON.stringify(list);
-    if(!t){
-      if(!pending&&g.list){list=g.list;baseSha=g.sha;saveLocal()}
-      else if(pending&&same){pending=false;baseSha=g.sha;saveLocal()}
+    const same=g.list&&JSON.stringify(g.list)===JSON.stringify(list);
+    if(!t||g.authErr){
+      /* 이 컴퓨터는 GitHub에 쓸 수 없음: GitHub 목록을 보여 주되, 여기서 바꾼 것은 합쳐서 남겨 둔다. */
+      if(g.list){
+        if(!pending){list=g.list;if(g.sha)baseSha=g.sha}
+        else if(same){pending=false;gone=[];if(g.sha)baseSha=g.sha}
+        else list=merge(g.list,list);
+        saveLocal();
+      }
+      if(g.authErr)throw Error(explain(g.authErr));
       syncState='';return;
     }
-    if(pending&&!same&&g.list&&baseSha!==g.sha){
-      if(!confirm('GitHub 목록과 이 컴퓨터의 목록이 달라요. 확인을 누르면 GitHub 목록 전체를 이 컴퓨터의 목록으로 바꿉니다. 두 목록을 모두 유지하려면 취소하세요.'))
-        throw Error('반영을 보류했어요. 이 컴퓨터의 목록을 백업하고 GitHub 목록을 확인하세요.');
-    }
+    rsha=g.sha;
+    let target;
+    if(!g.list)target=list;
+    else if(!pending||setup&&!pending)target=g.list;
+    else if(baseSha&&baseSha===g.sha)target=list;          /* 최신본 위에서 바꾼 것: 그대로 저장 */
+    else target=merge(g.list,list);                        /* 기록이 지워졌거나 오래된 목록: 덮어쓰지 않고 합침 */
+    if(g.list&&g.list.length&&!target.length&&baseSha!==g.sha)target=g.list;
     sent=revision;
-    if((pending&&!same)||!g.list||setup){
-      const items=!pending&&g.list?g.list:list;
-      const code=await ghPut(t,items);
+    if(setup||!g.list||JSON.stringify(target)!==JSON.stringify(g.list)){
+      const code=await ghPut(t,target);
       if(code)throw Error(explain(code));
-      if(sent===revision)list=items;
-    }else if(!pending)list=g.list;
-    baseSha=rsha;pending=revision!==sent;saveLocal();
+    }
+    list=sent===revision?target:merge(target,list);
+    baseSha=rsha;pending=revision!==sent;if(!pending)gone=[];saveLocal();
     if(setup){
       try{
         localStorage.setItem(TKEY,t);
@@ -467,7 +516,9 @@ function render(){
   }else if(tok){
     status.innerHTML+='<p class="synced">'+(syncState==='ok'?'🟢 GitHub 연결됨 · 자동 반영 켜짐':'GitHub 연결 및 반영 확인 중…')+'</p>';
   }else if(pending){
-    status.innerHTML+='<div class="sync"><span>바꾼 목록은 아직 GitHub에 반영되지 않았어요.</span><button type="button" id="syncBtn">모든 컴퓨터에 자동 반영 켜기</button></div>';
+    status.innerHTML+='<div class="sync"><span>⚠️ 이 컴퓨터에서 바꾼 내용이 아직 GitHub에 저장되지 않았어요. 브라우저 기록이 지워지면 사라질 수 있어요.</span><button type="button" id="syncBtn">자동 반영 켜고 저장하기</button></div>';
+  }else{
+    status.innerHTML+='<p class="synced">이 컴퓨터는 보기 전용이에요 · 여기서 바꾸려면 <button type="button" id="syncBtn" class="lnk">자동 반영 켜기</button></p>';
   }
 }
 
@@ -501,12 +552,12 @@ document.addEventListener('click',e=>{
     const i=menuI;closeMenu();
     if(b.dataset.a==='edit')openForm(i);
     if(b.dataset.a==='del'){
-      undo={x:list[i],i};list.splice(i,1);keep();render();
+      undo={x:list[i],i};gone.push({id:list[i].id,url:list[i].url});list.splice(i,1);keep();render();
       toast('바로가기가 삭제되었습니다.','<button type="button" id="undoBtn">실행취소</button>');
     }
     return;
   }
-  if(e.target.id==='undoBtn'&&undo){list.splice(undo.i,0,undo.x);undo=null;keep();render();toast('바로가기를 되돌렸어요.');return}
+  if(e.target.id==='undoBtn'&&undo){const u=undo.x;gone=gone.filter(g=>!sameItem(u,g));list.splice(undo.i,0,undo.x);undo=null;keep();render();toast('바로가기를 되돌렸어요.');return}
   if(e.target.closest('#addBtn')){openForm(null);return}
   if(e.target.id==='syncBtn'){openSync();return}
   if(e.target.id==='retryBtn'){if(!tok&&pending)openSync();else pushNow();return}
@@ -591,14 +642,15 @@ $('impf').onchange=e=>{
   f.text().then(t=>{
     const v=JSON.parse(t);
     if(!Array.isArray(v)||!v.every(x=>x&&typeof x.name==='string'&&typeof x.url==='string'))throw 0;
-    list=v.map(x=>({id:String(x.id||'t'+Math.random().toString(36).slice(2,8)),name:x.name,url:x.url,cat:String(x.cat||'기타'),desc:String(x.desc||''),color:COLORS.includes(x.color)?x.color:COLORS[0],mon:Number.isInteger(x.mon)?x.mon:undefined}));
+    const nl=v.map(x=>({id:String(x.id||'t'+Math.random().toString(36).slice(2,8)),name:x.name,url:x.url,cat:String(x.cat||'기타'),desc:String(x.desc||''),color:COLORS.includes(x.color)?x.color:COLORS[0],mon:Number.isInteger(x.mon)?x.mon:undefined}));
+    for(const x of list)if(!nl.some(y=>sameItem(x,y)))gone.push({id:x.id,url:x.url});list=nl;
     keep();render();toast('목록 백업을 불러왔어요.');
   }).catch(()=>toast('이 파일은 목록 백업 파일이 아니에요.'));
 };
 $('reset').onclick=()=>{
   const b=$('reset');
   if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='한 번 더 누르면 되돌려요';setTimeout(()=>{b.dataset.ok='';b.textContent='원래 목록으로 되돌리기'},4000);return}
-  list=baked();keep();render();b.dataset.ok='';b.textContent='원래 목록으로 되돌리기';toast('원래 목록으로 되돌렸어요.');
+  const nl=baked();for(const x of list)if(!nl.some(y=>sameItem(x,y)))gone.push({id:x.id,url:x.url});list=nl;keep();render();b.dataset.ok='';b.textContent='원래 목록으로 되돌리기';toast('원래 목록으로 되돌렸어요.');
 };
 
 render();
